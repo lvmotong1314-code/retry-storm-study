@@ -1,0 +1,7 @@
+condition,phase,attempt_id,selected_at_seconds,service_time_seconds,trigger_active,outcome,window_start_seconds,window_end_seconds
+trigger,before,trigger-before-request-1-attempt-1,4.6e-05,0.005,False,success,0.1,0.2
+trigger,during,trigger-during-request-2-attempt-1,0.131118,0.02,True,success,0.1,0.2
+trigger,after,trigger-after-request-3-attempt-1,0.231158,0.005,False,success,0.1,0.2
+control,before,control-before-request-1-attempt-1,0.000118,0.005,False,success,0.1,0.2
+control,during,control-during-request-2-attempt-1,0.130393,0.005,False,success,0.1,0.2
+control,after,control-after-request-3-attempt-1,0.23034,0.005,False,success,0.1,0.2

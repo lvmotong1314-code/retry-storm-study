@@ -1,20 +1,46 @@
 import asyncio
+from dataclasses import dataclass
 
 from retry_storm.models import (
     Attempt,
     AttemptOutcome,
     ExperimentConfig,
+    monotonic_now,
 )
 
+from retry_storm.trigger import TemporarySlowdown
+
+@dataclass(frozen=True, slots=True)
+class ServiceTimeSample:
+    """The service time selected when an attempt begins processing."""
+
+    attempt_id: str
+    selected_at: float
+    service_time_seconds: float
+    trigger_active: bool
+
+@dataclass(slots=True)
+class _QueuedAttempt:
+    """An accepted attempt together with its completion notification."""
+
+    attempt: Attempt
+    result_future: asyncio.Future[str]
 
 class AsyncService:
     """A bounded asynchronous service with a fixed worker pool."""
 
-    def __init__(self, config: ExperimentConfig) -> None:
+    def __init__(
+        self,
+        config: ExperimentConfig,
+        trigger: TemporarySlowdown | None = None,
+    ) -> None:
         self._config = config
+        self._trigger = trigger
 
-        self._queue: asyncio.Queue[Attempt] = asyncio.Queue(
-            maxsize=config.queue_capacity
+        self._queue: asyncio.Queue[_QueuedAttempt] = (
+            asyncio.Queue(
+                maxsize=config.queue_capacity
+            )
         )
 
         self._worker_tasks: list[asyncio.Task[None]] = []
@@ -22,8 +48,18 @@ class AsyncService:
         self._accepted_attempt_ids: list[str] = []
         self._processed_attempt_ids: list[str] = []
         self._rejected_attempt_ids: list[str] = []
+        self._late_completion_attempt_ids: list[str] = []
+        self._service_time_samples: list[
+            ServiceTimeSample
+        ] = []
 
         self._started = False
+
+    @property
+    def service_time_samples(
+        self,
+    ) -> tuple[ServiceTimeSample, ...]:
+        return tuple(self._service_time_samples)
 
     @property
     def queue_size(self) -> int:
@@ -49,22 +85,52 @@ class AsyncService:
     def accepted_attempt_ids(self) -> tuple[str, ...]:
         return tuple(self._accepted_attempt_ids)
 
-    def submit(self, attempt: Attempt) -> bool:
-        """Submit an attempt without waiting for queue capacity."""
+    @property
+    def late_completion_attempt_ids(
+        self,
+    ) -> tuple[str, ...]:
+        return tuple(
+            self._late_completion_attempt_ids
+        )
+
+    def submit(
+        self,
+        attempt: Attempt,
+    ) -> asyncio.Future[str] | None:
+        """Submit an attempt and return its completion Future."""
 
         if not self._started:
             raise RuntimeError(
                 "Service must be started before submission."
             )
+
+        loop = asyncio.get_running_loop()
+
+        result_future: asyncio.Future[str] = (
+            loop.create_future()
+        )
+
+        queued_attempt = _QueuedAttempt(
+            attempt=attempt,
+            result_future=result_future,
+        )
+
         try:
-            self._queue.put_nowait(attempt)
+            self._queue.put_nowait(queued_attempt)
         except asyncio.QueueFull:
             attempt.outcome = AttemptOutcome.REJECTED
-            self._rejected_attempt_ids.append(attempt.attempt_id)
-            return False
+            self._rejected_attempt_ids.append(
+                attempt.attempt_id
+            )
 
-        self._accepted_attempt_ids.append(attempt.attempt_id)
-        return True
+            result_future.cancel()
+            return None
+
+        self._accepted_attempt_ids.append(
+            attempt.attempt_id
+        )
+
+        return result_future
 
     async def start(self) -> None:
         """Start the fixed worker pool."""
@@ -89,16 +155,61 @@ class AsyncService:
         """Continuously process attempts from the queue."""
 
         while True:
-            attempt = await self._queue.get()
+            queued_attempt = await self._queue.get()
 
             try:
-                await asyncio.sleep(
-                    self._config.service_time_seconds
+                attempt = queued_attempt.attempt
+                result_future = (
+                    queued_attempt.result_future
                 )
+                service_started_at = monotonic_now()
+
+                if self._trigger is None:
+                    trigger_active = False
+                    selected_service_time = (
+                        self._config.service_time_seconds
+                    )
+                else:
+                    trigger_active = self._trigger.is_active_at(
+                        service_started_at
+                    )
+
+                    selected_service_time = (
+                        self._trigger.service_time_at(
+                            timestamp=service_started_at,
+                            normal_service_time_seconds=(
+                                self._config.service_time_seconds
+                            ),
+                        )
+                    )
+
+                self._service_time_samples.append(
+                    ServiceTimeSample(
+                        attempt_id=attempt.attempt_id,
+                        selected_at=service_started_at,
+                        service_time_seconds=(
+                            selected_service_time
+                        ),
+                        trigger_active=trigger_active,
+                    )
+                )
+
+                await asyncio.sleep(selected_service_time)
 
                 self._processed_attempt_ids.append(
                     attempt.attempt_id
                 )
+
+                if attempt.outcome == AttemptOutcome.TIMEOUT:
+                    self._late_completion_attempt_ids.append(
+                        attempt.attempt_id
+                    )
+
+
+                if not result_future.done():
+                    result_future.set_result(
+                        attempt.attempt_id
+                    )
             finally:
                 self._queue.task_done()
 
