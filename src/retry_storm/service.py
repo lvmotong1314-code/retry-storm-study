@@ -118,13 +118,18 @@ class AsyncService:
         try:
             self._queue.put_nowait(queued_attempt)
         except asyncio.QueueFull:
+            attempt.client_done_at = monotonic_now()
+
             attempt.outcome = AttemptOutcome.REJECTED
+
             self._rejected_attempt_ids.append(
                 attempt.attempt_id
             )
 
             result_future.cancel()
             return None
+
+        attempt.accepted_at = monotonic_now()
 
         self._accepted_attempt_ids.append(
             attempt.attempt_id
@@ -163,6 +168,7 @@ class AsyncService:
                     queued_attempt.result_future
                 )
                 service_started_at = monotonic_now()
+                attempt.service_started_at = service_started_at
 
                 if self._trigger is None:
                     trigger_active = False
@@ -196,11 +202,22 @@ class AsyncService:
 
                 await asyncio.sleep(selected_service_time)
 
+                finished_at = monotonic_now()
+                attempt.service_finished_at = finished_at
+
                 self._processed_attempt_ids.append(
                     attempt.attempt_id
                 )
 
-                if attempt.outcome == AttemptOutcome.TIMEOUT:
+                cutoff, _ = attempt.effective_limit
+
+                if (
+                    finished_at >= cutoff
+                    or attempt.outcome in (
+                        AttemptOutcome.TIMEOUT,
+                        AttemptOutcome.EXPIRED,
+                    )
+                ):
                     self._late_completion_attempt_ids.append(
                         attempt.attempt_id
                     )

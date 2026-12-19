@@ -1,0 +1,9 @@
+run_id,rate,trigger,policy,max_attempts,start,worker_count,queue_capacity,service_time_seconds,attempt_timeout_seconds,request_deadline_budget_seconds,max_pending,duration_s,on_s,off_s,slow_s,planned,submitted,generator_drops,expired_before_send,attempts,retries,amplification,success,timeout,rejected,expired,retry_timeout,retry_503,accepted_retries,processed,late,max_drift_ms
+r48-t0-no_retry,48,False,no_retry,1,726557.967384,4,16,0.05,0.5,1.0,100,10,3,4,0.15,480,480,0,0,480,0,1.0,480,0,0,0,0,0,0,480,0,1.1978744296357036
+r48-t0-immediate,48,False,immediate,2,726568.1139884159,4,16,0.05,0.5,1.0,100,10,3,4,0.15,480,480,0,0,480,0,1.0,480,0,0,0,0,0,0,480,0,5.745000438764691
+r48-t1-no_retry,48,True,no_retry,1,726578.2593955409,4,16,0.05,0.5,1.0,100,10,3,4,0.15,480,480,0,0,480,0,1.0,464,9,7,0,0,0,0,473,9,1.1683334596455097
+r48-t1-immediate,48,True,immediate,2,726588.405587583,4,16,0.05,0.5,1.0,100,10,3,4,0.15,480,480,0,0,496,16,1.0333333333333334,466,9,21,0,9,7,2,475,9,1.1643334291875362
+r68-t0-no_retry,68,False,no_retry,1,726598.551723333,4,16,0.05,0.5,1.0,100,10,3,4,0.15,680,680,0,0,680,0,1.0,680,0,0,0,0,0,0,680,0,1.1737500317394733
+r68-t0-immediate,68,False,immediate,2,726608.709713875,4,16,0.05,0.5,1.0,100,10,3,4,0.15,680,680,0,0,680,0,1.0,680,0,0,0,0,0,0,680,0,1.955708023160696
+r68-t1-no_retry,68,True,no_retry,1,726618.863322375,4,16,0.05,0.5,1.0,100,10,3,4,0.15,680,680,0,0,680,0,1.0,632,20,28,0,0,0,0,652,20,1.1260041501373053
+r68-t1-immediate,68,True,immediate,2,726629.021168291,4,16,0.05,0.5,1.0,100,10,3,4,0.15,680,680,0,0,728,48,1.0705882352941176,632,20,76,0,16,32,4,652,20,1.1599443387240171

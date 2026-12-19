@@ -38,7 +38,7 @@ def make_attempt(
         attempt_id=f"req-{number:03d}-attempt-1",
         original_id=f"req-{number:03d}",
         attempt_number=1,
-        sent_at=0.0,
+        sent_at=monotonic_now(),
         attempt_timeout=attempt_timeout,
     )
 
@@ -126,6 +126,14 @@ def test_full_queue_rejects_immediately():
 
         assert first.outcome == AttemptOutcome.PENDING
         assert second.outcome == AttemptOutcome.REJECTED
+        assert second.failure_reason == "503"
+
+        assert second.accepted_at is None
+        assert second.service_started_at is None
+        assert second.service_finished_at is None
+        assert second.client_received_at is None
+
+        assert second.client_done_at >= second.sent_at
         assert (
             second.attempt_id
             not in service.late_completion_attempt_ids
@@ -210,6 +218,18 @@ def test_worker_delivers_result_through_attempt_future():
 
         assert result == attempt.attempt_id
 
+        assert attempt.failure_reason is None
+
+        assert (
+            attempt.sent_at
+            <= attempt.accepted_at
+            <= attempt.service_started_at
+            <= attempt.service_finished_at
+            <= attempt.client_received_at
+            == attempt.client_done_at
+            < attempt.effective_limit[0]
+        )
+
         assert result_future.done() is True
         assert result_future.cancelled() is False
 
@@ -287,6 +307,15 @@ def test_timeout_does_not_cancel_accepted_work():
 
         assert service.processed_attempt_ids == (
             attempt.attempt_id,
+        )
+
+        assert attempt.failure_reason == "timeout"
+
+        assert attempt.client_received_at is None
+
+        assert (
+            attempt.client_done_at
+            <= attempt.service_finished_at
         )
 
         assert (
@@ -471,6 +500,8 @@ def test_service_recovers_after_trigger_ends():
                 await asyncio.sleep(
                     seconds_until_trigger_end + 0.01
                 )
+
+            second.sent_at = monotonic_now()
 
             second_future = service.submit(second)
 

@@ -33,6 +33,42 @@ class Attempt:
     attempt_timeout: float
     outcome: AttemptOutcome = AttemptOutcome.PENDING
 
+    wait_limit: tuple[float, AttemptOutcome] | None = None
+
+    accepted_at: float | None = None
+    service_started_at: float | None = None
+    service_finished_at: float | None = None
+
+    client_received_at: float | None = None
+    client_done_at: float | None = None
+
+    retry_trigger: str | None = None
+
+    @property
+    def failure_reason(self) -> str | None:
+        if self.outcome in (
+            AttemptOutcome.PENDING,
+            AttemptOutcome.SUCCESS,
+        ):
+            return None
+
+        if self.outcome == AttemptOutcome.REJECTED:
+            return "503"
+
+        return self.outcome.value
+
+    @property
+    def effective_limit(
+        self,
+    ) -> tuple[float, AttemptOutcome]:
+        if self.wait_limit is not None:
+            return self.wait_limit
+
+        return (
+            self.sent_at + self.attempt_timeout,
+            AttemptOutcome.TIMEOUT,
+        )
+
 
 @dataclass(frozen=True)
 class ExperimentConfig:
