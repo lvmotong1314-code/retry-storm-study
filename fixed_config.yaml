@@ -1,0 +1,60 @@
+protocol_version: "1.0"
+
+experiment:
+  worker_count: 4
+  queue_capacity: 16
+  service_time_seconds: 0.05
+  attempt_timeout_seconds: 0.5
+  request_deadline_budget_seconds: 1.0
+
+workload:
+  rates_per_s: [48, 68]
+  max_pending: 100
+  arrivals: fixed_rate
+  arrival_seed: null
+  duration_s: 10
+
+trigger:
+  enabled: [false, true]
+  start_s: 3
+  end_s: 4
+  slow_service_time_s: 0.15
+
+retry:
+  seeds: [101, 202, 303]
+  base_s: 0.05
+  cap_s: 0.2
+  budget_window_s: 1.0
+
+policies:
+  no_retry:
+    max_attempts: 1
+    jitter: false
+    budget_limit: null
+
+  immediate:
+    max_attempts: 2
+    jitter: false
+    budget_limit: null
+
+  full_jitter:
+    max_attempts: 2
+    jitter: true
+    budget_limit: null
+
+  retry_budget:
+    max_attempts: 2
+    jitter: true
+    budget_limit: 8
+
+analysis:
+  warmup_s: 1
+  bin_s: 1
+  recovery_window_s: 1.0
+  recovery_step_s: 0.5
+  recovery_fraction: 0.90
+  consecutive_windows: 3
+  persistence_s: 3
+  latency_percentiles: [95, 99]
+  latency_min_n: 100
+  cooldown: drain
