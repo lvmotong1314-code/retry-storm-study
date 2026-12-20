@@ -12,6 +12,10 @@ from retry_storm.models import (
 )
 from retry_storm.service import AsyncService
 from dataclasses import dataclass
+from retry_storm.retry_policy import (
+    FullJitter,
+    RetryBudget,
+)
 
 @dataclass(frozen=True, slots=True)
 class ArrivalSample:
@@ -46,6 +50,7 @@ class GeneratorResult:
     dropped_original_ids: list[str]
     samples: list[ArrivalSample]
     expired_before_send_ids: list[str]
+    budget_denied: int = 0
 
 def build_schedule(
     *,
@@ -90,6 +95,9 @@ async def run_open_loop(
     attempt_timeout: float,
     max_pending: int,
     max_attempts: int = 1,
+    jitter: FullJitter | None = None,
+    budget_limit: int | None = None,
+    budget_window_s: float = 1.0,
 ) -> GeneratorResult:
     """Submit requests with a bounded number of client tasks."""
 
@@ -101,6 +109,14 @@ async def run_open_loop(
     if max_attempts < 1:
         raise ValueError(
             "max_attempts must be positive"
+        )
+
+    budget = None
+
+    if budget_limit is not None:
+        budget = RetryBudget(
+            limit=budget_limit,
+            window_s=budget_window_s,
         )
 
     attempts: list[Attempt] = []
@@ -193,6 +209,8 @@ async def run_open_loop(
                     result_future,
                     attempts,
                     max_attempts=max_attempts,
+                    jitter=jitter,
+                    budget=budget,
                 )
             )
 
@@ -206,4 +224,10 @@ async def run_open_loop(
         dropped_original_ids=dropped,
         samples=samples,
         expired_before_send_ids=expired,
+
+        budget_denied=(
+            budget.denied
+            if budget is not None
+            else 0
+        ),
     )

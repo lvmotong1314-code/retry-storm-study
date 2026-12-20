@@ -7,7 +7,13 @@ from retry_storm.models import (
     monotonic_now,
 )
 
-from retry_storm.retry_policy import retry_reason
+from retry_storm.retry_policy import (
+    FullJitter,
+    RetryBudget,
+    full_jitter_delay,
+    make_retry_rng,
+    retry_reason,
+)
 from retry_storm.service import AsyncService
 
 def attempt_wait_limit(
@@ -83,8 +89,12 @@ async def finish_request(
     attempts: list[Attempt],
     *,
     max_attempts: int = 1,
+    jitter: FullJitter | None = None,
+    budget: RetryBudget | None = None,
 ) -> AttemptOutcome:
     """Continue a request after its first attempt was submitted and logged."""
+
+    rng = None
 
     while True:
         if result_future is not None:
@@ -103,11 +113,33 @@ async def finish_request(
         if reason is None:
             return attempt.outcome
 
-        await asyncio.sleep(0)
+        delay = 0.0
+
+        if jitter is not None:
+            if rng is None:
+                rng = make_retry_rng(
+                    retry_seed=jitter.retry_seed,
+                    original_id=original.original_id,
+                )
+
+            delay = full_jitter_delay(
+                attempt.attempt_number,
+                base_s=jitter.base_s,
+                cap_s=jitter.cap_s,
+                rng=rng,
+            )
+
+        if monotonic_now() + delay >= original.request_deadline:
+            return attempt.outcome
+
+        await asyncio.sleep(delay)
 
         sent_at = monotonic_now()
 
         if sent_at >= original.request_deadline:
+            return attempt.outcome
+
+        if budget is not None and not budget.try_acquire(sent_at):
             return attempt.outcome
 
         number = attempt.attempt_number + 1

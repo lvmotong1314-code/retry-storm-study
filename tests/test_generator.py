@@ -19,6 +19,10 @@ from retry_storm.metrics import (
 )
 from retry_storm.validation import validate_run
 
+from unittest.mock import Mock
+
+from retry_storm.retry_policy import FullJitter
+
 
 def test_schedule_at_twenty_requests_per_second():
     requests = build_schedule(
@@ -420,5 +424,51 @@ def test_pending_slot_held_during_retry():
             result.samples[1].actual_sent_at
             is None
         )
+
+    asyncio.run(scenario())
+
+def test_retry_budget_shared_and_reset():
+    def reject(attempt):
+        attempt.outcome = AttemptOutcome.REJECTED
+        attempt.client_done_at = monotonic_now()
+        return None
+
+    async def scenario():
+        for _ in range(2):
+            service = Mock(spec=AsyncService)
+            service.submit.side_effect = reject
+
+            schedule = build_schedule(
+                start_at=monotonic_now(),
+                rate_per_second=1000,
+                count=5,
+                deadline_budget_seconds=5.0,
+            )
+
+            result = await run_open_loop(
+                service,
+                schedule,
+                attempt_timeout=0.5,
+                max_pending=5,
+                max_attempts=2,
+                jitter=FullJitter(retry_seed=42),
+                budget_limit=2,
+                budget_window_s=60.0,
+            )
+
+            counts = load_counts(
+                schedule,
+                result,
+            )
+
+            assert counts["submitted"] == 5
+            assert counts["retries"] == 2
+            assert counts["budget_denied"] == 3
+
+            assert (
+                counts["attempts"]
+                == service.submit.call_count
+                == 7
+            )
 
     asyncio.run(scenario())

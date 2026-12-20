@@ -15,6 +15,12 @@ from retry_storm.models import (
 )
 from retry_storm.service import AsyncService
 
+from unittest.mock import Mock
+
+import retry_storm.client as client
+
+from retry_storm.retry_policy import FullJitter
+
 
 @pytest.mark.parametrize("cap", [1, 2])
 def test_timeout_keeps_backend_work(cap):
@@ -163,3 +169,86 @@ def test_rejected_then_success():
         assert attempts[1].retry_trigger == "503"
 
     asyncio.run(scenario())
+
+@pytest.mark.parametrize(
+    "deadline, expected_sleeps, expected_attempts",
+    [
+        (1.000, 1, 2),
+        (0.020, 0, 1),
+        (0.025, 1, 1),
+    ],
+)
+def test_jitter_retry_limits(
+    monkeypatch,
+    deadline,
+    expected_sleeps,
+    expected_attempts,
+):
+    now = 0.0
+    sleeps = []
+
+    async def fake_sleep(delay):
+        nonlocal now
+
+        sleeps.append(delay)
+        now += delay + 0.010
+
+    def reject(attempt):
+        attempt.outcome = AttemptOutcome.REJECTED
+        return None
+
+    monkeypatch.setattr(
+        client,
+        "monotonic_now",
+        lambda: now,
+    )
+
+    monkeypatch.setattr(
+        client,
+        "full_jitter_delay",
+        lambda *a, **kw: 0.020,
+    )
+
+    monkeypatch.setattr(
+        client.asyncio,
+        "sleep",
+        fake_sleep,
+    )
+
+    service = Mock(spec=AsyncService)
+    service.submit.side_effect = reject
+
+    original = OriginalRequest(
+        "r",
+        0.0,
+        deadline,
+    )
+
+    first = Attempt(
+        "r-attempt-1",
+        "r",
+        1,
+        0.0,
+        0.5,
+    )
+
+    future = service.submit(first)
+
+    attempts = [first]
+
+    outcome = asyncio.run(
+        finish_request(
+            service,
+            original,
+            first,
+            future,
+            attempts,
+            max_attempts=2,
+            jitter=FullJitter(retry_seed=42),
+        )
+    )
+
+    assert sleeps == [0.020] * expected_sleeps
+    assert service.submit.call_count == expected_attempts
+    assert len(attempts) == expected_attempts
+    assert outcome == AttemptOutcome.REJECTED

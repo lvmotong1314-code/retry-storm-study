@@ -35,6 +35,8 @@ def load_counts(
             result.expired_before_send_ids
         ),
 
+        "budget_denied": result.budget_denied,
+
         "attempts": len(attempts),
 
         "retries": sum(

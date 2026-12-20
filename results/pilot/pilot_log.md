@@ -73,3 +73,43 @@ This pilot did not establish a metastable failure.
 - Keep the original request deadline and retry cap
   consistent across comparable policies.
 - Record any subsequent parameter or model changes.
+## Day 9 · 20261220_133654_369863
+
+- Fixed arrivals 48 and 68/s, 10s each, max_pending 100
+- Slowdown off or [3, 4)s at 0.15s
+- No retry, immediate, full jitter. At most one retry.
+- ExperimentConfig(worker_count=4, queue_capacity=16, service_time_seconds=0.05, attempt_timeout_seconds=0.5, request_deadline_budget_seconds=1.0)
+- FullJitter(retry_seed=42, base_s=0.05, cap_s=0.2)
+
+- r48-t1-no_retry | goodput 46.2/s | retries 0 | accepted 0 | successful retries 0
+- r48-t1-immediate | goodput 46.4/s | retries 16 | accepted 2 | successful retries 2
+- r48-t1-full_jitter | goodput 46.6/s | retries 23 | accepted 11 | successful retries 11
+- r68-t1-no_retry | goodput 62.9/s | retries 0 | accepted 0 | successful retries 0
+- r68-t1-immediate | goodput 62.9/s | retries 48 | accepted 4 | successful retries 0
+- r68-t1-full_jitter | goodput 63.0/s | retries 52 | accepted 8 | successful retries 5
+
+
+## Day 10 · 20261220_150656_327712
+
+- Rates 48 and 68/s, 10s each, max_pending 100
+- Slowdown off or [3, 4)s at 0.15s
+- ExperimentConfig(worker_count=4, queue_capacity=16, service_time_seconds=0.05, attempt_timeout_seconds=0.5, request_deadline_budget_seconds=1.0)
+- FullJitter(retry_seed=42, base_s=0.05, cap_s=0.2)
+- Shared budget of 8 retries per rolling 1.0s in retry_budget only
+
+- r48-t0-no_retry | goodput 47.8/s | retries 0 | denied 0 | accepted retries 0 | successful retries 0
+- r48-t0-immediate | goodput 47.8/s | retries 0 | denied 0 | accepted retries 0 | successful retries 0
+- r48-t0-full_jitter | goodput 47.8/s | retries 0 | denied 0 | accepted retries 0 | successful retries 0
+- r48-t0-retry_budget | goodput 47.8/s | retries 0 | denied 0 | accepted retries 0 | successful retries 0
+- r48-t1-no_retry | goodput 46.2/s | retries 0 | denied 0 | accepted retries 0 | successful retries 0
+- r48-t1-immediate | goodput 46.4/s | retries 16 | denied 0 | accepted retries 2 | successful retries 2
+- r48-t1-full_jitter | goodput 46.6/s | retries 23 | denied 0 | accepted retries 11 | successful retries 11
+- r48-t1-retry_budget | goodput 46.2/s | retries 8 | denied 13 | accepted retries 5 | successful retries 5
+- r68-t0-no_retry | goodput 67.7/s | retries 0 | denied 0 | accepted retries 0 | successful retries 0
+- r68-t0-immediate | goodput 67.7/s | retries 0 | denied 0 | accepted retries 0 | successful retries 0
+- r68-t0-full_jitter | goodput 67.7/s | retries 0 | denied 0 | accepted retries 0 | successful retries 0
+- r68-t0-retry_budget | goodput 67.7/s | retries 0 | denied 0 | accepted retries 0 | successful retries 0
+- r68-t1-no_retry | goodput 62.9/s | retries 0 | denied 0 | accepted retries 0 | successful retries 0
+- r68-t1-immediate | goodput 62.9/s | retries 48 | denied 0 | accepted retries 3 | successful retries 0
+- r68-t1-full_jitter | goodput 63.0/s | retries 52 | denied 0 | accepted retries 8 | successful retries 5
+- r68-t1-retry_budget | goodput 62.9/s | retries 8 | denied 40 | accepted retries 0 | successful retries 0
