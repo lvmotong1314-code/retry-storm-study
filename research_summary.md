@@ -1,33 +1,74 @@
 # Retry Amplification and Recovery After Temporary Service Slowdowns
 
-**Motong Chen**<br>
-MS in Computer Science, University of Chicago<br>
+**Xuye Yang**  
+MS in Computer Science, University of Chicago  
 Independent Research Project | Distributed Systems and Reliability
 
 [GitHub Repository](https://github.com/lvmotong1314-code/retry-storm-study)
 
 ## Research Question
 
-**Can client retries sustain congestion after a temporary service slowdown ends?**
+**Can client retries sustain congestion after a temporary
+service slowdown ends?**
 
-A client may time out while the server is still working on its request. A retry can then compete with unfinished work. I studied whether that extra traffic kept the service congested after it returned to normal speed.
+Retries can improve the probability of completing an
+individual request. Under overload, however, retries may
+increase submission pressure while the server is still
+processing earlier attempts.
+
+I investigated how retry policies affect request
+amplification, successful throughput, tail latency, and
+recovery. The study distinguishes temporary backlog
+drainage from congestion sustained by retry feedback.
 
 ## System and Implementation
 
-I built a single-process Python asyncio simulator with fixed-rate, open-loop arrivals, four workers and a 16-slot FIFO queue. I logged attempt submissions and outcomes and checked request counts and deadlines. Across 48 runs, I compared four policies at two loads, with and without a one-second slowdown, using three repetitions per condition.
+I built a single-process Python asyncio simulator with
+a fixed-rate open-loop workload generator, four workers,
+and a FIFO queue with 16 waiting slots. Accepted backend
+work continues after client timeouts.
+
+I implemented four policies: No Retry, Immediate Retry,
+Full Jitter, and a shared sliding-window Retry Budget.
+The simulator records per-attempt timestamps and
+validates request accounting and deadline constraints.
+
+I conducted 48 controlled runs across two arrival rates,
+four policies, two slowdown conditions, and three
+repetitions per condition.
 
 ## Key Findings
 
-At 68 original requests/s, Immediate Retry raised the median submission rate by 63% during the slowdown. Over each full run it added 48 submissions, yet both Immediate Retry and No Retry completed 632 of 680 original requests. A shared budget of eight retries per rolling second held the median rate to 76 attempts/s.
+At 68 original requests/s, Immediate Retry increased the
+median submission rate during the slowdown by **63%**
+(from 68 to 111 attempts/s). A shared Retry Budget
+limited it to 76 attempts/s.
 
-![Median attempt rates](results/analysis/attempt_rate.png)
+Despite 48 additional submissions per run, Immediate
+Retry completed the same number of original requests
+as No Retry (632 of 680).
 
-*Median attempts per second across three runs. Shading marks the slowdown. Dashed lines show matched controls.*
+![Attempt rate by retry policy and load](results/analysis/attempt_rate.png)
 
-All 24 slowdown runs met the recovery criterion at 2.0 seconds, the earliest possible confirmation. I found no sustained retry-driven congestion under these conditions.
+*Figure 1. Median submission rates across three repetitions.
+Shading marks the one-second slowdown. Dashed lines show
+matched controls without a slowdown.*
+
+All 24 slowdown runs met the recovery criterion at the
+earliest measurable time of 2.0 seconds. No sustained
+retry-driven congestion was observed under the tested
+conditions.
 
 ## Limitations and Future Research
 
-The model allowed one retry per request. Three runs per condition support descriptive comparisons, and the recovery metric cannot distinguish faster recoveries.
+The single-process simulator uses deterministic arrivals
+and permits at most one retry per request. Three repetitions
+per condition support descriptive comparisons, and the
+two-second recovery measurement floor limits comparisons
+of faster recoveries.
 
-When do retries keep a queue congested? I would vary retry depth and queue capacity independently, comparing each case with matched no-retry and no-slowdown controls.
+**When can retry amplification become sustained congestion?**
+
+I would independently vary retry depth and queue capacity,
+using matched controls to distinguish persistent retry
+feedback from temporary backlog drainage.
