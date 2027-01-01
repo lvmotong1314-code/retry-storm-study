@@ -1,5 +1,6 @@
 # Python virtual environment
 .venv/
+.venv-reproduce/
 
 # Python cache
 __pycache__/
@@ -20,3 +21,6 @@ htmlcov/
 .idea/
 
 src/retry_storm_study.egg-info
+
+# Locally reproduced experiment outputs
+results/reproduction/

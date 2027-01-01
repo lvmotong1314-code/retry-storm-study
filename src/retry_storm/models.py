@@ -1,7 +1,7 @@
 import time
 from dataclasses import dataclass
 from enum import StrEnum
-
+from math import isfinite
 
 class AttemptOutcome(StrEnum):
     """The client-visible outcome of one attempt."""
@@ -79,6 +79,33 @@ class ExperimentConfig:
     service_time_seconds: float
     attempt_timeout_seconds: float
     request_deadline_budget_seconds: float
+
+    def __post_init__(self) -> None:
+        """Reject invalid experiment parameters."""
+
+        for name in ("worker_count", "queue_capacity"):
+            value = getattr(self, name)
+
+            if type(value) is not int or value <= 0:
+                raise ValueError(
+                    f"{name} must be a positive integer"
+                )
+
+        for name in (
+            "service_time_seconds",
+            "attempt_timeout_seconds",
+            "request_deadline_budget_seconds",
+        ):
+            value = getattr(self, name)
+
+            if (
+                type(value) not in (int, float)
+                or not isfinite(value)
+                or value <= 0
+            ):
+                raise ValueError(
+                    f"{name} must be finite and positive"
+                )
 
 
 def monotonic_now() -> float:
